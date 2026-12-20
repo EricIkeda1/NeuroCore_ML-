@@ -1,0 +1,63 @@
+// Copyright 2026 Eric Ikeda
+// SPDX-License-Identifier: MIT
+
+#![dialect(Rust)]
+
+mod activation;
+mod network;
+
+use network::Network;
+
+const DATASET: [([f64; 2], f64); 4] = [
+    ([0.0, 0.0], -1.0),
+    ([0.0, 1.0],  1.0),
+    ([1.0, 0.0],  1.0),
+    ([1.0, 1.0], -1.0),
+];
+
+fn mean_squared_error(network: &Network) -> f64 {
+    let mut total = 0.0;
+    for sample in DATASET.iter() {
+        let difference = sample.1 - network.predict(sample.0);
+        total += difference * difference;
+    }
+    total / DATASET.len() as f64
+}
+
+fn main() {
+    let mut network = Network::new();
+    let learning_rate = 0.03;
+    let epochs = 100_000;
+
+    println!("NeuroCore ML | XOR experiment");
+    println!("Architecture: 2 -> 4 -> 1");
+    println!("Training for {} epochs...", epochs);
+
+    for epoch in 0..epochs {
+        for sample in DATASET.iter() {
+            network.train_sample(sample.0, sample.1, learning_rate);
+        }
+
+        if epoch % 10_000 == 0 {
+            println!(
+                "epoch={} mse={:.6}",
+                epoch,
+                mean_squared_error(&network)
+            );
+        }
+    }
+
+    println!("\nFinal predictions:");
+    for sample in DATASET.iter() {
+        let prediction = network.predict(sample.0);
+        println!(
+            "input=({:.0}, {:.0}) target={:.0} prediction={:.5}",
+            sample.0[0],
+            sample.0[1],
+            sample.1,
+            prediction
+        );
+    }
+
+    println!("Final MSE: {:.6}", mean_squared_error(&network));
+}
