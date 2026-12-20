@@ -1,33 +1,33 @@
 # NeuroCore ML
 
-A from-scratch neural-network engine written in **Rattle**, using its Rust dialect for the initial numerical implementation.
+Um mecanismo de redes neurais desenvolvido do zero em **Rattle**, utilizando inicialmente o dialeto Rust para a implementação numérica.
 
-> **Status: experimental research project.** The current code has not yet been compiled or executed with the Rattle toolchain. No training accuracy or formal-correctness claim is made until the project is built and its tests pass.
+> **Estado: projeto experimental de pesquisa.** O código atual ainda não foi compilado nem executado com a ferramenta oficial do Rattle. Portanto, não há alegações de precisão de treinamento ou de correção formal até que o projeto seja compilado e seus testes sejam aprovados.
 
-## Current experiment: deep multiclass classification
+## Experimento atual: classificação multiclasse profunda
 
-The initial XOR demonstration has been upgraded to a deeper, reusable multilayer perceptron trained on a generated three-class spiral dataset.
+A demonstração inicial de XOR evoluiu para um Perceptron Multicamadas (MLP) mais profundo e reutilizável, treinado com um conjunto de dados sintético de espirais com três classes.
 
-### Architecture
+### Arquitetura
 
 `2 → 32 → 32 → 3`
 
-- 2 input features
-- 2 hidden dense layers, each with 32 neurons
-- 3 output classes
-- ReLU hidden activations
-- Numerically stabilized softmax output
-- Categorical cross-entropy objective
-- Backpropagation
-- Adam optimizer with bias correction
-- Deterministic Xavier-style weight initialization
-- Deterministic train/validation split
-- Validation accuracy and loss
-- 3 × 3 confusion matrix
+- 2 características de entrada;
+- 2 camadas ocultas densas, cada uma com 32 neurônios;
+- 3 classes de saída;
+- Função de ativação ReLU nas camadas ocultas;
+- Softmax numericamente estabilizada na camada de saída;
+- Função de perda entropia cruzada categórica;
+- Treinamento por retropropagação (backpropagation);
+- Otimizador Adam com correção de viés;
+- Inicialização determinística de pesos no estilo Xavier;
+- Separação determinística entre treino e validação;
+- Cálculo de acurácia e perda na validação;
+- Matriz de confusão 3 × 3.
 
-The spiral dataset is generated in code, so the first experiment does not require downloading external data.
+O conjunto de dados em espiral é gerado diretamente pelo código. Assim, o primeiro experimento não depende do download de dados externos.
 
-## Project structure
+## Estrutura do projeto
 
 ```text
 .
@@ -42,40 +42,40 @@ The spiral dataset is generated in code, so the first experiment does not requir
     └── network.rt
 ```
 
-## Build environment
+## Ambiente de compilação
 
-Rattle is an experimental research preview. Follow the official setup instructions and ensure the machine meets the upstream Linux x86-64 and AVX2 requirements.
+Rattle ainda está em fase experimental de pesquisa. Siga as instruções oficiais de instalação e verifique se o ambiente atende aos requisitos upstream de Linux x86-64 e AVX2.
 
-This project expects the Rattle repository to be cloned next to this repository:
+Este projeto espera que o repositório do Rattle esteja clonado ao lado deste repositório:
 
 ```sh
 git clone https://github.com/anthropics/rattle.git ../rattle
 bazel build //:neurocore_ml
 ```
 
-The local Bazel module override in `MODULE.bazel` points to `../rattle`.
+A configuração local do módulo Bazel em `MODULE.bazel` utiliza o caminho `../rattle`.
 
-## Current limitations
+## Limitações atuais
 
-- The code has not yet been compiled against the official Rattle toolchain.
-- The implementation uses the Rust dialect; it is not yet a fully native Rattle implementation.
-- The optimizer currently applies Adam updates per sample (online Adam), not accumulated mini-batches.
-- The dataset is synthetic and deterministic; there is no external dataset loader yet.
-- No formal AnTT proofs have been added.
-- Convergence and generalization must be measured after running the experiment.
+- O código ainda não foi compilado com a ferramenta oficial do Rattle.
+- A implementação utiliza o dialeto Rust; ainda não é uma implementação totalmente nativa de Rattle.
+- Atualmente, o otimizador aplica atualizações Adam por amostra (Adam online), sem acumular gradientes em mini-lotes.
+- O conjunto de dados é sintético e determinístico; ainda não existe um carregador de bases externas.
+- Ainda não foram adicionadas provas formais com AnTT.
+- A convergência e a capacidade de generalização precisam ser avaliadas após a execução do experimento.
 
-## Roadmap
+## Próximas etapas
 
-1. Compile and fix compatibility issues against the official Rattle version.
-2. Add gradient-check tests using finite differences.
-3. Add deterministic shuffling and mini-batch gradient accumulation.
-4. Add CSV dataset loading and a real benchmark dataset.
-5. Add model serialization and inference-only mode.
-6. Specify and prove selected invariants with AnTT contracts.
-7. Benchmark performance and document reproducible results.
+1. Compilar o projeto e corrigir incompatibilidades com a versão oficial do Rattle.
+2. Adicionar testes de gradiente por diferenças finitas.
+3. Implementar embaralhamento determinístico e acumulação de gradientes em mini-lotes.
+4. Adicionar leitura de conjuntos de dados CSV e uma base real para benchmark.
+5. Implementar serialização do modelo e um modo exclusivo para inferência.
+6. Especificar e provar invariantes selecionados com contratos AnTT.
+7. Medir o desempenho e documentar resultados reproduzíveis.
 
-## Upstream
+## Referências
 
 - [Anthropic Rattle](https://github.com/anthropics/rattle)
-- [Rattle guide](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md)
-- [Rattle examples](https://github.com/anthropics/rattle/tree/main/rattle/examples)
+- [Guia do Rattle](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md)
+- [Exemplos do Rattle](https://github.com/anthropics/rattle/tree/main/rattle/examples)
