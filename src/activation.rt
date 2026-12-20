@@ -1,0 +1,45 @@
+// Copyright 2026 Eric Ikeda
+// SPDX-License-Identifier: MIT
+
+#![dialect(Rust)]
+
+/// Absolute value without requiring an external math crate.
+pub fn abs_value(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+/// Smooth, bounded rational activation: (-inf, +inf) -> (-1, 1).
+///
+/// This is not tanh or sigmoid. Its derivative is 1 / (1 + |x|)^2.
+pub fn activate(x: f64) -> f64 {
+    x / (1.0 + abs_value(x))
+}
+
+/// Derivative of activate, including the derivative at x = 0.
+pub fn activate_derivative(x: f64) -> f64 {
+    let denominator = 1.0 + abs_value(x);
+    1.0 / (denominator * denominator)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{abs_value, activate, activate_derivative};
+
+    #[test]
+    fn activation_is_bounded_for_finite_inputs() {
+        assert!(activate(-4.0) > -1.0);
+        assert!(activate(4.0) < 1.0);
+        assert_eq!(activate(0.0), 0.0);
+    }
+
+    #[test]
+    fn derivative_at_zero_is_one() {
+        assert_eq!(activate_derivative(0.0), 1.0);
+    }
+
+    #[test]
+    fn absolute_value_handles_sign() {
+        assert_eq!(abs_value(-3.0), 3.0);
+        assert_eq!(abs_value(3.0), 3.0);
+    }
+}
