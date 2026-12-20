@@ -3,102 +3,275 @@
 
 #![dialect(Rust)]
 
-use crate::activation::{activate, activate_derivative};
+use crate::activation::activate;
 
-pub const INPUTS: usize = 2;
-pub const HIDDEN: usize = 4;
+const BETA1: f64 = 0.9;
+const BETA2: f64 = 0.999;
+const ADAM_EPSILON: f64 = 1.0e-8;
+
+#[derive(Debug)]
+pub struct DenseLayer {
+    pub input_size: usize,
+    pub output_size: usize,
+    pub weights: Vec<Vec<f64>>,
+    pub biases: Vec<f64>,
+    first_weights: Vec<Vec<f64>>,
+    second_weights: Vec<Vec<f64>>,
+    first_biases: Vec<f64>,
+    second_biases: Vec<f64>,
+}
+
+impl DenseLayer {
+    fn new(input_size: usize, output_size: usize, seed: &mut u64) -> Self {
+        let scale = (6.0 / (input_size + output_size) as f64).sqrt();
+        let mut weights = Vec::new();
+        let mut first_weights = Vec::new();
+        let mut second_weights = Vec::new();
+
+        for _ in 0..output_size {
+            let mut row = Vec::new();
+            let mut first_row = Vec::new();
+            let mut second_row = Vec::new();
+
+            for _ in 0..input_size {
+                *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let unit = (*seed >> 11) as f64 / 9007199254740992.0;
+                row.push((2.0 * unit - 1.0) * scale);
+                first_row.push(0.0);
+                second_row.push(0.0);
+            }
+
+            weights.push(row);
+            first_weights.push(first_row);
+            second_weights.push(second_row);
+        }
+
+        Self {
+            input_size,
+            output_size,
+            weights,
+            biases: vec![0.0; output_size],
+            first_weights,
+            second_weights,
+            first_biases: vec![0.0; output_size],
+            second_biases: vec![0.0; output_size],
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct Network {
-    pub hidden_weights: [[f64; INPUTS]; HIDDEN],
-    pub hidden_biases: [f64; HIDDEN],
-    pub output_weights: [f64; HIDDEN],
-    pub output_bias: f64,
+    pub layers: Vec<DenseLayer>,
+    beta1_power: f64,
+    beta2_power: f64,
 }
 
 impl Network {
-    /// Deterministic initialization keeps the first experiment reproducible.
-    pub fn new() -> Self {
+    /// Creates a fully connected network from a list such as [2, 32, 32, 3].
+    pub fn new(sizes: &[usize], seed: u64) -> Self {
+        assert!(sizes.len() >= 2);
+        let mut layers = Vec::new();
+        let mut state = seed;
+
+        for index in 0..(sizes.len() - 1) {
+            assert!(sizes[index] > 0 && sizes[index + 1] > 0);
+            layers.push(DenseLayer::new(sizes[index], sizes[index + 1], &mut state));
+        }
+
         Self {
-            hidden_weights: [
-                [0.31, -0.72],
-                [-0.58, 0.23],
-                [0.84, 0.46],
-                [-0.17, -0.91],
-            ],
-            hidden_biases: [-0.21, 0.13, -0.37, 0.29],
-            output_weights: [0.42, -0.33, 0.27, -0.51],
-            output_bias: 0.08,
+            layers,
+            beta1_power: 1.0,
+            beta2_power: 1.0,
         }
     }
 
-    /// Computes one forward pass and returns the scalar prediction.
-    pub fn predict(&self, input: [f64; INPUTS]) -> f64 {
-        let mut hidden = [0.0; HIDDEN];
+    /// Returns class probabilities after hidden ReLU layers and output softmax.
+    pub fn predict_proba(&self, input: &[f64]) -> Vec<f64> {
+        assert_eq!(input.len(), self.layers[0].input_size);
+        let mut values = input.to_vec();
 
-        for i in 0..HIDDEN {
-            let z = self.hidden_weights[i][0] * input[0]
-                + self.hidden_weights[i][1] * input[1]
-                + self.hidden_biases[i];
-            hidden[i] = activate(z);
+        for index in 0..self.layers.len() {
+            let layer = &self.layers[index];
+            let mut next = vec![0.0; layer.output_size];
+
+            for output in 0..layer.output_size {
+                let mut sum = layer.biases[output];
+                for feature in 0..layer.input_size {
+                    sum += layer.weights[output][feature] * values[feature];
+                }
+                next[output] = sum;
+            }
+
+            if index + 1 == self.layers.len() {
+                values = softmax(&next);
+            } else {
+                for output in 0..next.len() {
+                    next[output] = if next[output] > 0.0 { next[output] } else { 0.0 };
+                }
+                values = next;
+            }
         }
 
-        let mut output_z = self.output_bias;
-        for i in 0..HIDDEN {
-            output_z += self.output_weights[i] * hidden[i];
-        }
-
-        activate(output_z)
+        values
     }
 
-    /// Performs one online gradient-descent update using squared error.
+    pub fn predict(&self, input: &[f64]) -> usize {
+        let probabilities = self.predict_proba(input);
+        let mut best_index = 0;
+        for index in 1..probabilities.len() {
+            if probabilities[index] > probabilities[best_index] {
+                best_index = index;
+            }
+        }
+        best_index
+    }
+
+    /// One-sample cross-entropy backpropagation with Adam updates.
     pub fn train_sample(
         &mut self,
-        input: [f64; INPUTS],
-        target: f64,
+        input: &[f64],
+        label: usize,
         learning_rate: f64,
+        step: u64,
     ) {
-        let mut hidden_z = [0.0; HIDDEN];
-        let mut hidden = [0.0; HIDDEN];
+        assert_eq!(input.len(), self.layers[0].input_size);
+        assert!(label < self.layers[self.layers.len() - 1].output_size);
 
-        // Forward propagation.
-        for i in 0..HIDDEN {
-            hidden_z[i] = self.hidden_weights[i][0] * input[0]
-                + self.hidden_weights[i][1] * input[1]
-                + self.hidden_biases[i];
-            hidden[i] = activate(hidden_z[i]);
+        self.beta1_power *= BETA1;
+        self.beta2_power *= BETA2;
+
+        let mut activations: Vec<Vec<f64>> = Vec::new();
+        let mut pre_activations: Vec<Vec<f64>> = Vec::new();
+        activations.push(input.to_vec());
+
+        // Forward pass: affine transforms, ReLU hidden layers, logits at output.
+        for layer_index in 0..self.layers.len() {
+            let layer = &self.layers[layer_index];
+            let previous = &activations[layer_index];
+            let mut z = vec![0.0; layer.output_size];
+
+            for output in 0..layer.output_size {
+                let mut sum = layer.biases[output];
+                for feature in 0..layer.input_size {
+                    sum += layer.weights[output][feature] * previous[feature];
+                }
+                z[output] = sum;
+            }
+
+            pre_activations.push(z.clone());
+
+            if layer_index + 1 == self.layers.len() {
+                activations.push(softmax(&z));
+            } else {
+                for output in 0..z.len() {
+                    z[output] = if z[output] > 0.0 { z[output] } else { 0.0 };
+                }
+                activations.push(z);
+            }
         }
 
-        let mut output_z = self.output_bias;
-        for i in 0..HIDDEN {
-            output_z += self.output_weights[i] * hidden[i];
-        }
-        let output = activate(output_z);
+        // Softmax + cross-entropy gives dL/d(logits) = probabilities - one_hot.
+        let mut delta = activations[activations.len() - 1].clone();
+        delta[label] -= 1.0;
 
-        // Backpropagation. Compute hidden deltas before changing output weights.
-        let output_delta =
-            (target - output) * activate_derivative(output_z);
+        let correction1 = 1.0 - self.beta1_power;
+        let correction2 = 1.0 - self.beta2_power;
 
-        let mut hidden_delta = [0.0; HIDDEN];
-        for i in 0..HIDDEN {
-            hidden_delta[i] = output_delta
-                * self.output_weights[i]
-                * activate_derivative(hidden_z[i]);
+        for layer_index in (0..self.layers.len()).rev() {
+            let previous_activation = &activations[layer_index];
+            let mut previous_delta = vec![0.0; self.layers[layer_index].input_size];
+
+            // Propagate through the current weights before changing them.
+            if layer_index > 0 {
+                for feature in 0..previous_delta.len() {
+                    let mut sum = 0.0;
+                    for output in 0..delta.len() {
+                        sum += self.layers[layer_index].weights[output][feature] * delta[output];
+                    }
+                    previous_delta[feature] = if pre_activations[layer_index - 1][feature] > 0.0 {
+                        sum
+                    } else {
+                        0.0
+                    };
+                }
+            }
+
+            let layer = &mut self.layers[layer_index];
+
+            for output in 0..layer.output_size {
+                for feature in 0..layer.input_size {
+                    let gradient = delta[output] * previous_activation[feature];
+                    layer.first_weights[output][feature] =
+                        BETA1 * layer.first_weights[output][feature]
+                        + (1.0 - BETA1) * gradient;
+                    layer.second_weights[output][feature] =
+                        BETA2 * layer.second_weights[output][feature]
+                        + (1.0 - BETA2) * gradient * gradient;
+
+                    let first_hat = layer.first_weights[output][feature] / correction1;
+                    let second_hat = layer.second_weights[output][feature] / correction2;
+
+                    layer.weights[output][feature] -= learning_rate * first_hat
+                        / (second_hat.sqrt() + ADAM_EPSILON);
+                }
+
+                let gradient = delta[output];
+                layer.first_biases[output] =
+                    BETA1 * layer.first_biases[output] + (1.0 - BETA1) * gradient;
+                layer.second_biases[output] =
+                    BETA2 * layer.second_biases[output] + (1.0 - BETA2) * gradient * gradient;
+
+                let first_hat = layer.first_biases[output] / correction1;
+                let second_hat = layer.second_biases[output] / correction2;
+                layer.biases[output] -= learning_rate * first_hat
+                    / (second_hat.sqrt() + ADAM_EPSILON);
+            }
+
+            delta = previous_delta;
         }
 
-        // Gradient descent update for output layer.
-        for i in 0..HIDDEN {
-            self.output_weights[i] += learning_rate * output_delta * hidden[i];
-        }
-        self.output_bias += learning_rate * output_delta;
+        let _ = step;
+    }
+}
 
-        // Gradient descent update for hidden layer.
-        for i in 0..HIDDEN {
-            self.hidden_weights[i][0] +=
-                learning_rate * hidden_delta[i] * input[0];
-            self.hidden_weights[i][1] +=
-                learning_rate * hidden_delta[i] * input[1];
-            self.hidden_biases[i] += learning_rate * hidden_delta[i];
+pub fn softmax(logits: &[f64]) -> Vec<f64> {
+    assert!(!logits.is_empty());
+    let mut maximum = logits[0];
+    for value in logits.iter() {
+        if *value > maximum {
+            maximum = *value;
         }
+    }
+
+    let mut exponentials = Vec::new();
+    let mut total = 0.0;
+    for value in logits.iter() {
+        let exponent = (*value - maximum).exp();
+        exponentials.push(exponent);
+        total += exponent;
+    }
+
+    for value in exponentials.iter_mut() {
+        *value /= total;
+    }
+    exponentials
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{softmax, Network};
+
+    #[test]
+    fn softmax_probabilities_sum_to_one() {
+        let values = softmax(&[1.0, 2.0, 3.0]);
+        let sum = values[0] + values[1] + values[2];
+        assert!((sum - 1.0).abs() < 1.0e-10);
+    }
+
+    #[test]
+    fn network_returns_requested_number_of_classes() {
+        let network = Network::new(&[2, 8, 3], 42);
+        let probabilities = network.predict_proba(&[0.2, -0.1]);
+        assert_eq!(probabilities.len(), 3);
     }
 }
