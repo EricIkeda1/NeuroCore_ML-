@@ -4,60 +4,58 @@
 #![dialect(Rust)]
 
 mod activation;
+mod dataset;
+mod metrics;
 mod network;
 
+use dataset::make_spiral;
+use metrics::{accuracy, confusion_matrix, cross_entropy};
 use network::Network;
 
-const DATASET: [([f64; 2], f64); 4] = [
-    ([0.0, 0.0], -1.0),
-    ([0.0, 1.0],  1.0),
-    ([1.0, 0.0],  1.0),
-    ([1.0, 1.0], -1.0),
-];
-
-fn mean_squared_error(network: &Network) -> f64 {
-    let mut total = 0.0;
-    for sample in DATASET.iter() {
-        let difference = sample.1 - network.predict(sample.0);
-        total += difference * difference;
-    }
-    total / DATASET.len() as f64
-}
-
 fn main() {
-    let mut network = Network::new();
-    let learning_rate = 0.03;
-    let epochs = 100_000;
+    let samples = make_spiral(150);
+    let mut network = Network::new(&[2, 32, 32, 3], 20261219);
 
-    println!("NeuroCore ML | XOR experiment");
-    println!("Architecture: 2 -> 4 -> 1");
-    println!("Training for {} epochs...", epochs);
+    let epochs = 250;
+    let learning_rate = 0.003;
+    let mut step = 0u64;
+
+    println!("NeuroCore ML | Deep classification experiment");
+    println!("Architecture: 2 -> 32 -> 32 -> 3");
+    println!("Dataset: three-class spiral (450 samples)");
+    println!("Optimizer: Adam | Loss: softmax cross-entropy");
+    println!("Training samples: 360 | Validation samples: 90");
+    println!("");
 
     for epoch in 0..epochs {
-        for sample in DATASET.iter() {
-            network.train_sample(sample.0, sample.1, learning_rate);
+        for (index, sample) in samples.iter().enumerate() {
+            if dataset::is_validation(index) {
+                continue;
+            }
+
+            step += 1;
+            network.train_sample(&sample.features, sample.label, learning_rate, step);
         }
 
-        if epoch % 10_000 == 0 {
+        if epoch % 10 == 0 || epoch + 1 == epochs {
             println!(
-                "epoch={} mse={:.6}",
-                epoch,
-                mean_squared_error(&network)
+                "epoch={:03} train_loss={:.5} validation_loss={:.5} validation_accuracy={:.2}%",
+                epoch + 1,
+                cross_entropy(&network, &samples, false),
+                cross_entropy(&network, &samples, true),
+                accuracy(&network, &samples, true) * 100.0
             );
         }
     }
 
-    println!("\nFinal predictions:");
-    for sample in DATASET.iter() {
-        let prediction = network.predict(sample.0);
-        println!(
-            "input=({:.0}, {:.0}) target={:.0} prediction={:.5}",
-            sample.0[0],
-            sample.0[1],
-            sample.1,
-            prediction
-        );
+    println!("\nValidation confusion matrix (actual rows, predicted columns):");
+    let matrix = confusion_matrix(&network, &samples, 3);
+    for row in matrix.iter() {
+        println!("{:?}", row);
     }
 
-    println!("Final MSE: {:.6}", mean_squared_error(&network));
+    println!(
+        "\nFinal validation accuracy: {:.2}%",
+        accuracy(&network, &samples, true) * 100.0
+    );
 }
