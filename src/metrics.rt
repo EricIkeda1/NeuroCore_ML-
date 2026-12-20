@@ -1,0 +1,60 @@
+// Copyright 2026 Eric Ikeda
+// SPDX-License-Identifier: MIT
+
+#![dialect(Rust)]
+
+use crate::dataset::Sample;
+use crate::network::Network;
+
+pub fn accuracy(network: &Network, samples: &[Sample], validation: bool) -> f64 {
+    let mut correct = 0usize;
+    let mut total = 0usize;
+
+    for (index, sample) in samples.iter().enumerate() {
+        if crate::dataset::is_validation(index) != validation {
+            continue;
+        }
+        total += 1;
+        if network.predict(&sample.features) == sample.label {
+            correct += 1;
+        }
+    }
+
+    if total == 0 { 0.0 } else { correct as f64 / total as f64 }
+}
+
+pub fn cross_entropy(network: &Network, samples: &[Sample], validation: bool) -> f64 {
+    let mut total_loss = 0.0;
+    let mut count = 0usize;
+
+    for (index, sample) in samples.iter().enumerate() {
+        if crate::dataset::is_validation(index) != validation {
+            continue;
+        }
+
+        let probabilities = network.predict_proba(&sample.features);
+        let probability = if probabilities[sample.label] < 1.0e-12 {
+            1.0e-12
+        } else {
+            probabilities[sample.label]
+        };
+
+        total_loss -= probability.ln();
+        count += 1;
+    }
+
+    if count == 0 { 0.0 } else { total_loss / count as f64 }
+}
+
+pub fn confusion_matrix(network: &Network, samples: &[Sample], classes: usize) -> Vec<Vec<usize>> {
+    let mut matrix = vec![vec![0usize; classes]; classes];
+
+    for (index, sample) in samples.iter().enumerate() {
+        if crate::dataset::is_validation(index) {
+            let predicted = network.predict(&sample.features);
+            matrix[sample.label][predicted] += 1;
+        }
+    }
+
+    matrix
+}
