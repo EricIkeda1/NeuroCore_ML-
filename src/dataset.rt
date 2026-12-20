@@ -1,0 +1,35 @@
+// Copyright 2026 Eric Ikeda
+// SPDX-License-Identifier: MIT
+
+#![dialect(Rust)]
+
+use std::f64::consts::PI;
+
+#[derive(Clone, Debug)]
+pub struct Sample {
+    pub features: [f64; 2],
+    pub label: usize,
+}
+
+pub fn make_spiral(points_per_class: usize) -> Vec<Sample> {
+    let mut samples = Vec::new();
+
+    for class in 0..3 {
+        for index in 0..points_per_class {
+            let radius = (index as f64 + 0.5) / points_per_class as f64;
+            let progress = index as f64 / points_per_class as f64;
+            let angle = 4.0 * PI * progress + (class as f64) * 2.0 * PI / 3.0;
+
+            samples.push(Sample {
+                features: [radius * angle.cos(), radius * angle.sin()],
+                label: class,
+            });
+        }
+    }
+
+    samples
+}
+
+pub fn is_validation(index: usize) -> bool {
+    index % 5 == 0
+}
