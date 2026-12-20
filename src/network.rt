@@ -1,0 +1,104 @@
+// Copyright 2026 Eric Ikeda
+// SPDX-License-Identifier: MIT
+
+#![dialect(Rust)]
+
+use crate::activation::{activate, activate_derivative};
+
+pub const INPUTS: usize = 2;
+pub const HIDDEN: usize = 4;
+
+#[derive(Debug)]
+pub struct Network {
+    pub hidden_weights: [[f64; INPUTS]; HIDDEN],
+    pub hidden_biases: [f64; HIDDEN],
+    pub output_weights: [f64; HIDDEN],
+    pub output_bias: f64,
+}
+
+impl Network {
+    /// Deterministic initialization keeps the first experiment reproducible.
+    pub fn new() -> Self {
+        Self {
+            hidden_weights: [
+                [0.31, -0.72],
+                [-0.58, 0.23],
+                [0.84, 0.46],
+                [-0.17, -0.91],
+            ],
+            hidden_biases: [-0.21, 0.13, -0.37, 0.29],
+            output_weights: [0.42, -0.33, 0.27, -0.51],
+            output_bias: 0.08,
+        }
+    }
+
+    /// Computes one forward pass and returns the scalar prediction.
+    pub fn predict(&self, input: [f64; INPUTS]) -> f64 {
+        let mut hidden = [0.0; HIDDEN];
+
+        for i in 0..HIDDEN {
+            let z = self.hidden_weights[i][0] * input[0]
+                + self.hidden_weights[i][1] * input[1]
+                + self.hidden_biases[i];
+            hidden[i] = activate(z);
+        }
+
+        let mut output_z = self.output_bias;
+        for i in 0..HIDDEN {
+            output_z += self.output_weights[i] * hidden[i];
+        }
+
+        activate(output_z)
+    }
+
+    /// Performs one online gradient-descent update using squared error.
+    pub fn train_sample(
+        &mut self,
+        input: [f64; INPUTS],
+        target: f64,
+        learning_rate: f64,
+    ) {
+        let mut hidden_z = [0.0; HIDDEN];
+        let mut hidden = [0.0; HIDDEN];
+
+        // Forward propagation.
+        for i in 0..HIDDEN {
+            hidden_z[i] = self.hidden_weights[i][0] * input[0]
+                + self.hidden_weights[i][1] * input[1]
+                + self.hidden_biases[i];
+            hidden[i] = activate(hidden_z[i]);
+        }
+
+        let mut output_z = self.output_bias;
+        for i in 0..HIDDEN {
+            output_z += self.output_weights[i] * hidden[i];
+        }
+        let output = activate(output_z);
+
+        // Backpropagation. Compute hidden deltas before changing output weights.
+        let output_delta =
+            (target - output) * activate_derivative(output_z);
+
+        let mut hidden_delta = [0.0; HIDDEN];
+        for i in 0..HIDDEN {
+            hidden_delta[i] = output_delta
+                * self.output_weights[i]
+                * activate_derivative(hidden_z[i]);
+        }
+
+        // Gradient descent update for output layer.
+        for i in 0..HIDDEN {
+            self.output_weights[i] += learning_rate * output_delta * hidden[i];
+        }
+        self.output_bias += learning_rate * output_delta;
+
+        // Gradient descent update for hidden layer.
+        for i in 0..HIDDEN {
+            self.hidden_weights[i][0] +=
+                learning_rate * hidden_delta[i] * input[0];
+            self.hidden_weights[i][1] +=
+                learning_rate * hidden_delta[i] * input[1];
+            self.hidden_biases[i] += learning_rate * hidden_delta[i];
+        }
+    }
+}
