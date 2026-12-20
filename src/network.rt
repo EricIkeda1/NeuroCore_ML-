@@ -3,8 +3,6 @@
 
 #![dialect(Rust)]
 
-use crate::activation::activate;
-
 const BETA1: f64 = 0.9;
 const BETA2: f64 = 0.999;
 const ADAM_EPSILON: f64 = 1.0e-8;
@@ -132,7 +130,7 @@ impl Network {
         input: &[f64],
         label: usize,
         learning_rate: f64,
-        step: u64,
+        _step: u64,
     ) {
         assert_eq!(input.len(), self.layers[0].input_size);
         assert!(label < self.layers[self.layers.len() - 1].output_size);
@@ -229,8 +227,6 @@ impl Network {
 
             delta = previous_delta;
         }
-
-        let _ = step;
     }
 }
 
